@@ -16,15 +16,20 @@ const auth = "Basic " + Buffer.from("test:dummy").toString("base64");
 test("only supported push paths reach GitHub", () => {
   for (const path of ["/", discovery + "&other=x", discovery.replace("receive", "upload"),
     discovery.replace("example", "%2f"), discovery.replace("example", ".."),
-    discovery.replace("DE0CH", "another"), "/DE0CH/example.git/git-receive-pack"]) {
+    "/DE0CH/example.git/git-receive-pack"]) {
     assert.equal(destination(new Request(base + path)), null);
   }
   assert.equal(destination(new Request("https://elsewhere.example" + discovery)), null);
   assert.equal(destination(new Request(base + discovery, { method: "POST" })), null);
 });
 
-test("challenge locally and prevent redirect or header leakage", async () => {
-  const challenge = await proxy(new Request(base + discovery));
+test("forward GitHub challenge and prevent redirect or header leakage", async () => {
+  const other = discovery.replace("DE0CH", "another");
+  const challenge = await proxy(new Request(base + other), (url, options) => {
+    assert.equal(url, "https://github.com" + other);
+    assert.equal(options.headers.has("authorization"), false);
+    return new Response(null, { status: 401, headers: { "WWW-Authenticate": 'Basic realm="GitHub"' } });
+  });
   assert.equal(challenge.status, 401);
   assert.match(challenge.headers.get("www-authenticate"), /^Basic/);
   const request = new Request(base + discovery, { headers: { Authorization: auth, Cookie: "unused" } });

@@ -1,16 +1,16 @@
 # GitHub push proxy
 
-This Cloudflare Worker accepts Git smart HTTP pushes for DE0CH repositories.
+This Cloudflare Worker accepts Git smart HTTP pushes for any GitHub repository.
 Your normal fetch URL stays unchanged. After deployment, run these commands
-inside a checkout, replacing REPO with the repository name.
+inside a checkout, replacing OWNER and REPO with the GitHub owner and repository.
 
 ```sh
-git remote set-url --push origin https://github-proxy.deyaochen.com/DE0CH/REPO.git
+git remote set-url --push origin https://github-proxy.deyaochen.com/OWNER/REPO.git
 git config --local credential.https://github-proxy.deyaochen.com.useHttpPath true
 git push --dry-run origin HEAD:refs/heads/claude/proxy-check
 ```
 
-Use a short-lived token for the target repository. For GitHub App tokens,
+Use a short-lived GitHub installation token from OpenBao (never the OpenBao client token) for the target repository. For GitHub App tokens,
 use the username `x-access-token` and supply the token at Git's password
 prompt or via your credential helper. Keep tokens out of URLs and logs.
 Git treats the proxy as a separate credential host. Cloudflare terminates
@@ -38,3 +38,6 @@ With Cloudflare access for deyaochen.com, run
 `npx wrangler@4.177.0 deploy --dry-run` and then
 `npx wrangler@4.177.0 deploy`. Check that anonymous push discovery
 returns 401 with a Basic challenge and fetch discovery returns 404.
+
+The main-branch deployment job requires the repository Actions secret
+`CLOUDFLARE_API_TOKEN` with Worker deployment and custom domain permissions.

@@ -10,7 +10,7 @@ export function destination(request) {
   const url = new URL(request.url);
   if (url.origin !== "https://" + host) return null;
   const match = /^\/([a-zA-Z0-9-]+)\/([a-zA-Z0-9_.-]+)\/(info\/refs|git-receive-pack)$/.exec(url.pathname);
-  if (!match || match[1].toLowerCase() !== "de0ch") return null;
+  if (!match) return null;
   const repo = match[2].replace(/\.git$/, "");
   if (!repo || repo === "." || repo === "..") return null;
 
@@ -26,15 +26,8 @@ export function destination(request) {
 export async function proxy(request, upstream = fetch) {
   const target = destination(request);
   if (!target) return error(404, "Unknown push endpoint");
-  const auth = request.headers.get("Authorization");
-  if (!auth || !/^(Basic|Bearer) [a-zA-Z0-9._~+/-]+=*$/i.test(auth)) {
-    return error(401, "GitHub credentials required", {
-      "WWW-Authenticate": 'Basic realm="GitHub push"'
-    });
-  }
-
-  const headers = new Headers({ Authorization: auth, "User-Agent": "git/github-proxy" });
-  for (const name of ["Content-Type", "Content-Encoding", "Git-Protocol", "Accept"]) {
+  const headers = new Headers({ "User-Agent": "git/github-proxy" });
+  for (const name of ["Authorization", "Content-Type", "Content-Encoding", "Git-Protocol", "Accept"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
