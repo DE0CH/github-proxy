@@ -29,5 +29,10 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ee3b4deef856baf11e1a67b242438325
-      - name: Check GitHub challenge
-        run: test "$(curl -sS -o /dev/null -w '%{http_code}' 'https://github-proxy.deyaochen.com/DE0CH/github-proxy.git/info/refs?service=git-receive-pack')" = 401
+      - name: Check Cloudflare blocks anonymous requests before GitHub
+        run: |
+          curl --silent --show-error --dump-header headers --output /dev/null \
+            'https://github-proxy.deyaochen.com/DE0CH/github-proxy.git/info/refs?service=git-receive-pack'
+          grep -Eq '^HTTP/[^ ]+ 401' headers
+          grep -iq '^content-type: text/html' headers
+          if grep -iq '^www-authenticate: Basic' headers; then exit 1; fi

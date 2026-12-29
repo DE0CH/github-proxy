@@ -32,11 +32,14 @@ test("forward GitHub challenge and prevent redirect or header leakage", async ()
   });
   assert.equal(challenge.status, 401);
   assert.match(challenge.headers.get("www-authenticate"), /^Basic/);
-  const request = new Request(base + discovery, { headers: { Authorization: auth, Cookie: "unused" } });
+  const request = new Request(base + discovery, { headers: { Authorization: auth, Cookie: "unused",
+    "CF-Access-Client-Id": "unused", "CF-Access-Client-Secret": "unused",
+    "Cf-Access-Jwt-Assertion": "unused" } });
   const response = await proxy(request, (url, options) => {
     assert.equal(url, "https://github.com" + discovery);
     assert.equal(options.redirect, "manual");
     assert.equal(options.headers.get("cookie"), null);
+    for (const name of options.headers.keys()) assert.ok(!name.startsWith("cf-access-"));
     return Response.redirect("https://elsewhere.example");
   });
   assert.equal(response.status, 502);
