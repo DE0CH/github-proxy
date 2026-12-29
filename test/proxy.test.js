@@ -99,3 +99,57 @@ test("real git push with chunked pack against a temporary Git backend", async t 
   assert.equal(await git("--git-dir=DE0CH/example.git", "rev-parse", "refs/heads/test"),
     await git("rev-parse", "HEAD"));
 });
+
+test("REST and GraphQL stay on api.github.com", () => {
+  for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal(destination(new Request(base + "/api/v3/repos/a/b/issues?labels=a%2Fb&page=2", { method })),
+      "https://api.github.com/repos/a/b/issues?labels=a%2Fb&page=2");
+  }
+  assert.equal(destination(new Request(base + "/api/graphql", { method: "POST" })),
+    "https://api.github.com/graphql");
+  for (const path of ["/api/v3//other.example", "/api/v30", "/api/graphql"]) {
+    assert.equal(destination(new Request(base + path)), null);
+  }
+});
+
+test("API preserves payload, auth, pagination and limits without forwarding Access credentials", async () => {
+  const payload = JSON.stringify({ title: "issue" });
+  const req = new Request(base + "/api/v3/repos/a/b/issues", {
+    method: "POST", body: payload, headers: {
+      Authorization: "Bearer dummy", "Content-Type": "application/json",
+      "X-GitHub-Api-Version": "2022-11-28", "CF-Access-Client-Secret": "unused", Cookie: "unused"
+    }
+  });
+  const res = await proxy(req, async (url, init) => {
+    assert.equal(url, "https://api.github.com/repos/a/b/issues");
+    assert.equal(init.method, "POST");
+    assert.equal(init.headers.get("user-agent"), "DE0CH/github-proxy");
+    assert.equal(await new Response(init.body).text(), payload);
+    assert.equal(init.headers.get("authorization"), "Bearer dummy");
+    assert.equal(init.headers.get("x-github-api-version"), "2022-11-28");
+    assert.equal(init.headers.get("cookie"), null);
+    assert.equal(init.headers.get("cf-access-client-secret"), null);
+    return new Response(payload, { status: 201, headers: {
+      "X-RateLimit-Remaining": "40", "Set-Cookie": "unused",
+      Link: '<https://api.github.com/repos/a/b/issues?page=2>; rel="next"',
+      Location: "https://api.github.com/repos/a/b/issues/1"
+    } });
+  });
+  assert.equal(res.status, 201);
+  assert.equal(res.headers.get("set-cookie"), null);
+  assert.equal(res.headers.get("x-ratelimit-remaining"), "40");
+  assert.equal(res.headers.get("link"), '<' + base + '/api/v3/repos/a/b/issues?page=2>; rel="next"');
+  assert.equal(res.headers.get("location"), base + "/api/v3/repos/a/b/issues/1");
+  assert.equal(await res.text(), payload);
+});
+
+test("conditional API requests pass through 304 but redirects remain blocked", async () => {
+  const req = new Request(base + "/api/v3/repos/a/b", { headers: { "If-None-Match": '"tag"' } });
+  const res = await proxy(req, (_, init) => {
+    assert.equal(init.headers.get("if-none-match"), '"tag"');
+    return new Response(null, { status: 304, headers: { ETag: '"tag"' } });
+  });
+  assert.equal(res.status, 304);
+  assert.equal(res.headers.get("etag"), '"tag"');
+  assert.equal((await proxy(req, () => Response.redirect("https://other.example"))).status, 502);
+});
