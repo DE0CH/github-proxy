@@ -1,0 +1,6 @@
+{
+  "name": "github-proxy",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}
